@@ -1,165 +1,145 @@
 """
 RAG EVALUATION
 --------------
-For every question in test_set.json we measure the two halves of RAG:
+Test questions: RAG_Test_Questions.jsonl (in the Tech_Nova_Solutions folder), one question per line.
 
-RETRIEVAL (free, no LLM)                     | ANSWER (uses Gemini)
-- hit      : right fact in the top-K chunks? | - correct  : answer contains the expected fact (text check)
-- rank     : at which position? (for MRR)    | - judge    : LLM-as-a-judge, 3 yes/no checks (the "RAG triad"):
-- precision: share of chunks from the        |      correct   - gives the right information
-             expected file(s)                |      faithful  - every claim is supported by the chunks (no hallucination)
-                                             |      relevant  - actually answers the question
-                                             | - cited    : answer has [Source N]
-                                             | - honest   : unanswerable question -> "I could not find this..."
+The chatbot only gets the QUESTION. Everything else in the file is the answer key, used for marking:
+    source_files     -> which PDF has the answer
+    evidence         -> the exact sentence(s) from the PDF that contain the answer
+    expected_answer  -> the correct answer, in full
 
-Run it from the app (Evaluation tab) or from the terminal:
+For every question we mark the two halves of RAG:
+
+1. SEARCH (free, no LLM)
+   - hit       : did the retrieved chunks contain ALL the evidence sentences?
+   - rank      : position of the first chunk that has evidence (1 = top). Used for MRR.
+   - precision : share of retrieved chunks that come from the right PDF(s)
+
+2. ANSWER (one Gemini call per question: the chatbot writing its answer)
+   - cited     : does the answer say where it came from, like [Source 1]?
+   - Correctness is checked by YOU: the app shows the expected answer next to the
+     bot's answer for every question. There is no LLM judge.
+
+Run it from the app (Evaluation page) or from the terminal:
     ..\\..\\ragenv\\Scripts\\python.exe evaluation.py
 """
 import json
+import re
 import time
 from datetime import datetime
 from pathlib import Path
 
-from google.genai import types
-
 import rag_engine as rag
 
 THIS_FOLDER = Path(__file__).parent
-TEST_FILE = THIS_FOLDER / "test_set.json"
+TEST_FILE = rag.PROJECT_FOLDER / "RAG_Test_Questions.jsonl"
 RESULTS_FILE = THIS_FOLDER / "eval_results.json"
 
-JUDGE_PROMPT = """You are a strict grader for an HR chatbot that must answer ONLY from the given sources.
-
-Question: {question}
-Expected fact (the correct answer must include this): {expected}
-
-Sources the chatbot was given:
-{context}
-
-Chatbot answer:
-{answer}
-
-Grade three things, each true or false:
-- correct:  the answer gives the expected fact (different wording is fine).
-- faithful: every claim in the answer is supported by the sources above (nothing made up).
-- relevant: the answer actually addresses the question.
-
-Reply with JSON only, like: {{"correct": true, "faithful": true, "relevant": true, "reason": "one short sentence"}}"""
-
-
+# ---------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------
 def with_retry(fn, *args, tries=4):
-    """Call fn; if Gemini says '429' (too many requests), wait a minute and try again."""
+    """Call fn. If Gemini is busy (429 = too many requests, 503 = overloaded), wait a minute and try again."""
     for attempt in range(tries):
         try:
             return fn(*args)
         except Exception as e:
-            if "429" not in str(e) or attempt == tries - 1:
+            busy = "429" in str(e) or "503" in str(e)
+            if not busy or attempt == tries - 1:
                 raise
-            print("Rate limit hit, waiting 60 seconds...")
+            print("Gemini is busy, waiting 60 seconds...")
             time.sleep(60)
 
 
 def load_tests():
-    return json.load(open(TEST_FILE, encoding="utf-8"))
+    """Read the .jsonl file: every line is one question."""
+    tests = []
+    with open(TEST_FILE, encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                tests.append(json.loads(line))
+    return tests
+
+
+def simplify(text):
+    """Lowercase and keep only letters, digits and %, so spaces, line breaks and punctuation don't matter."""
+    return re.sub(r"[^a-z0-9%]", "", text.lower())
 
 
 # ---------------------------------------------------------------
-# Retrieval checks (no LLM)
+# 1. Search checks (no LLM)
 # ---------------------------------------------------------------
-def retrieval_checks(test, chunks):
-    expected_files = test["sources"]
-    fact = test["answer_contains"].lower()
+def has_evidence(chunk, evidence):
+    # We compare the first 60 letters of the evidence: enough to be sure it's the
+    # same sentence, and it still matches when a chunk cuts the sentence at the end.
+    return simplify(evidence)[:60] in simplify(chunk["text"])
 
-    rank = 0                                     # 0 = not found
-    for i, chunk in enumerate(chunks, start=1):
-        if chunk["source"] in expected_files and fact in chunk["text"].lower():
-            rank = i
+
+def search_checks(test, chunks):
+    evidence_list = test["evidence"]
+
+    # hit: every evidence sentence is in at least one retrieved chunk
+    hit = all(any(has_evidence(c, ev) for c in chunks) for ev in evidence_list)
+
+    # rank: position of the first chunk that has any evidence (0 = none found)
+    rank = 0
+    for position, chunk in enumerate(chunks, start=1):
+        if any(has_evidence(chunk, ev) for ev in evidence_list):
+            rank = position
             break
 
-    from_expected = sum(chunk["source"] in expected_files for chunk in chunks)
-    precision = from_expected / len(chunks) if chunks else 0.0
-    return {"hit": rank > 0, "rank": rank, "precision": round(precision, 2)}
+    # precision: how many retrieved chunks come from the right PDF(s)
+    from_right_file = sum(c["source"] in test["source_files"] for c in chunks)
+    precision = from_right_file / len(chunks) if chunks else 0.0
 
-
-# ---------------------------------------------------------------
-# LLM-as-a-judge
-# ---------------------------------------------------------------
-def judge(question, expected, chunks, answer, llm, model):
-    prompt = JUDGE_PROMPT.format(
-        question=question, expected=expected,
-        context=rag.build_context(chunks) or "(no sources)", answer=answer,
-    )
-    response = llm.models.generate_content(
-        model=model, contents=prompt,
-        config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0),
-    )
-    try:
-        verdict = json.loads(response.text)
-    except (json.JSONDecodeError, TypeError):
-        verdict = {}
-    return {
-        "judge_correct": bool(verdict.get("correct", False)),
-        "faithful": bool(verdict.get("faithful", False)),
-        "relevant": bool(verdict.get("relevant", False)),
-        "judge_reason": verdict.get("reason", "judge reply was not valid JSON"),
-    }
+    return {"hit": hit, "rank": rank, "precision": round(precision, 2)}
 
 
 # ---------------------------------------------------------------
 # Evaluate one question
 # ---------------------------------------------------------------
 def evaluate_one(test, embedder, collection, llm, top_k, min_score, model, pause):
+    # The chatbot gets ONLY the question
     result = with_retry(rag.ask, test["question"], embedder, collection, llm, top_k, min_score, model)
     answer, chunks = result["answer"], result["chunks"]
-    used_llm = bool(chunks)                      # no chunks -> no LLM call was made
 
     row = {
-        "id": test["id"], "type": test["type"], "question": test["question"],
-        "expected": test["answer_contains"], "answer": answer,
+        "id": test["id"],
+        "category": test["category"],
+        "difficulty": test["difficulty"],
+        "question": test["question"],
+        "expected": test["expected_answer"],
+        "answer": answer,
         "retrieved": [f"{c['source']} p{c['page']} ({c['score']})" for c in chunks],
     }
 
-    if test["type"] == "unanswerable":
-        row["honest"] = rag.NO_ANSWER.lower() in answer.lower()
-        row["nothing_retrieved"] = not chunks
-        return row
+    # 1. Mark the search
+    row.update(search_checks(test, chunks))
 
-    row.update(retrieval_checks(test, chunks))
-    row["correct"] = test["answer_contains"].lower() in answer.lower()
+    # 2. Mark the answer (correctness: you check it by hand in the app)
     row["cited"] = bool(result["cited"])
 
-    if not used_llm:                             # nothing retrieved -> nothing to judge
-        row.update({"judge_correct": False, "faithful": False, "relevant": False,
-                    "judge_reason": "No chunk passed MIN_SCORE, so the bot said it doesn't know."})
-        return row
-
-    time.sleep(pause)                            # stay under the free-tier rate limit
-    row.update(with_retry(judge, test["question"], test["answer_contains"], chunks, answer, llm, model))
-    time.sleep(pause)
+    if chunks:                                   # Gemini was called only if something was found
+        time.sleep(pause)                        # free Gemini keys allow only a few calls per minute
     return row
 
 
 # ---------------------------------------------------------------
-# Summary scores
+# Report card
 # ---------------------------------------------------------------
 def summarize(rows):
-    answerable = [r for r in rows if r["type"] != "unanswerable"]
-    unanswerable = [r for r in rows if r["type"] == "unanswerable"]
+    n = len(rows)
+    if n == 0:
+        return {}
 
-    def pct(items, key):
-        return round(100 * sum(r[key] for r in items) / len(items), 1) if items else None
+    def percent(key):
+        return round(100 * sum(r[key] for r in rows) / n, 1)
 
-    n = len(answerable)
     return {
-        "Hit rate @K": pct(answerable, "hit"),
-        "MRR": round(sum(1 / r["rank"] for r in answerable if r["rank"]) / n, 3) if n else None,
-        "Context precision": round(100 * sum(r["precision"] for r in answerable) / n, 1) if n else None,
-        "Correct (text check)": pct(answerable, "correct"),
-        "Correct (LLM judge)": pct(answerable, "judge_correct"),
-        "Faithfulness": pct(answerable, "faithful"),
-        "Answer relevance": pct(answerable, "relevant"),
-        "Citation rate": pct(answerable, "cited"),
-        "Honest refusals": pct(unanswerable, "honest"),
+        "Hit rate @K": percent("hit"),
+        "MRR": round(sum(1 / r["rank"] for r in rows if r["rank"]) / n, 3),
+        "Context precision": round(100 * sum(r["precision"] for r in rows) / n, 1),
+        "Citation rate": percent("cited"),
     }
 
 
@@ -170,14 +150,16 @@ def save_results(rows, settings):
         "summary": summarize(rows),
         "rows": rows,
     }
-    json.dump(data, open(RESULTS_FILE, "w", encoding="utf-8"), indent=1, ensure_ascii=False)
+    with open(RESULTS_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=1, ensure_ascii=False)
     return data
 
 
 def load_results():
-    if RESULTS_FILE.exists():
-        return json.load(open(RESULTS_FILE, encoding="utf-8"))
-    return None
+    if not RESULTS_FILE.exists():
+        return None
+    with open(RESULTS_FILE, encoding="utf-8") as f:
+        return json.load(f)
 
 
 # ---------------------------------------------------------------
@@ -185,14 +167,20 @@ def load_results():
 # ---------------------------------------------------------------
 if __name__ == "__main__":
     embedder, collection, llm = rag.load_embedder(), rag.load_collection(), rag.load_llm()
+    settings = {"top_k": rag.TOP_K, "min_score": rag.MIN_SCORE, "model": rag.LLM_MODEL}
     tests = load_tests()
     rows = []
-    for t in tests:
-        row = evaluate_one(t, embedder, collection, llm, rag.TOP_K, rag.MIN_SCORE, rag.LLM_MODEL, pause=5)
-        rows.append(row)
-        print(f"{row['id']} {row['type']:<12} {row['question'][:60]}")
-    data = save_results(rows, {"top_k": rag.TOP_K, "min_score": rag.MIN_SCORE, "model": rag.LLM_MODEL})
-    print("\n=== SCORES ===")
-    for name, value in data["summary"].items():
-        print(f"{name:<22} {value}")
-    print(f"\nSaved to {RESULTS_FILE.name}")
+    try:
+        for i, t in enumerate(tests, start=1):
+            row = evaluate_one(t, embedder, collection, llm, rag.TOP_K, rag.MIN_SCORE, rag.LLM_MODEL, pause=5)
+            rows.append(row)
+            marks = "  ".join(("OK " if row[k] else "X  ") + k for k in ["hit", "cited"])
+            print(f"{i:>3}/{len(tests)}  {row['id']:<7} {marks}")
+    finally:
+        # Save whatever we have, even if it stopped halfway (error or Ctrl+C)
+        if rows:
+            data = save_results(rows, settings)
+            print("\n=== SCORES ===")
+            for name, value in data["summary"].items():
+                print(f"{name:<20} {value}")
+            print(f"\nSaved {len(rows)} questions to {RESULTS_FILE.name}")

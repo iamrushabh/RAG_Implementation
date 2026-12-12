@@ -154,16 +154,13 @@ def chat_page():
 # PAGE 2: EVALUATION
 # ---------------------------------------------------------------
 METRIC_HELP = {
-    "Hit rate @K": "Answerable questions where a top-K chunk from the right file contains the expected fact.",
-    "MRR": "Mean Reciprocal Rank: 1.0 = right chunk always first, 0.5 = usually second.",
-    "Context precision": "Share of retrieved chunks that come from the expected file(s).",
-    "Correct (text check)": "Answer contains the expected text exactly. Strict but free.",
-    "Correct (LLM judge)": "LLM judge says the answer gives the right fact (different wording allowed).",
-    "Faithfulness": "LLM judge: every claim is supported by the retrieved chunks (no hallucination).",
-    "Answer relevance": "LLM judge: the answer actually addresses the question.",
-    "Citation rate": "Answer contains at least one valid [Source N].",
-    "Honest refusals": "Off-topic questions where the bot correctly said it doesn't know.",
+    "Hit rate @K": "Questions where the retrieved chunks contain ALL the evidence sentences from the answer key.",
+    "MRR": "Mean Reciprocal Rank: 1.0 = the evidence is always in the first chunk, 0.5 = usually second.",
+    "Context precision": "Share of retrieved chunks that come from the right PDF(s).",
+    "Citation rate": "The answer contains at least one valid [Source N].",
 }
+
+YES_NO_COLUMNS = ["hit", "cited"]
 
 
 def show_scores(data):
@@ -172,44 +169,41 @@ def show_scores(data):
                f"min score {data['settings']['min_score']} · {len(data['rows'])} questions")
 
     def card(col, name):
-        value = s[name]
-        if value is None:                       # no questions of this kind in the run
+        value = s.get(name)
+        if value is None:
             text = "–"
+        elif name == "MRR":
+            text = f"{value:.3f}"
         else:
-            text = f"{value:.3f}" if name == "MRR" else f"{value:.0f}%"
+            text = f"{value:.0f}%"
         col.metric(name, text, help=METRIC_HELP[name])
 
-    st.subheader("🔎 Retrieval")
+    st.subheader("🔎 Search")
     for col, name in zip(st.columns(3), ["Hit rate @K", "MRR", "Context precision"]):
         card(col, name)
 
-    st.subheader("✍️ Generation")
-    names = ["Correct (text check)", "Correct (LLM judge)", "Faithfulness",
-             "Answer relevance", "Citation rate", "Honest refusals"]
-    for col, name in zip(st.columns(len(names)), names):
-        card(col, name)
+    st.subheader("✍️ Answer")
+    card(st.columns(3)[0], "Citation rate")
+    st.caption("Is the answer correct? Check it yourself: compare the bot's answer with the expected answer below.")
 
     rows = pd.DataFrame(data["rows"])
+    if "category" not in rows:                  # results from the old test set: run again
+        st.warning("These results are from the old test set. Click **Run evaluation** to make new ones.")
+        return
 
-    # Scores per question type: shows WHERE the system is weak (tables? Word files?)
-    answerable = rows[rows["type"] != "unanswerable"]
-    if not answerable.empty:
-        st.subheader("📂 By question type")
-        by_type = (answerable.groupby("type")[["hit", "correct", "judge_correct", "faithful"]]
-                   .mean().mul(100).round(0)
-                   .rename(columns={"hit": "Hit rate %", "correct": "Correct (text) %",
-                                    "judge_correct": "Correct (judge) %", "faithful": "Faithful %"}))
-        by_type.insert(0, "Questions", answerable.groupby("type").size())
-        st.dataframe(by_type, width="stretch")
+    # Scores per group: shows WHERE the chatbot is weak
+    group_by = st.radio("Group scores by", ["category", "difficulty"], horizontal=True)
+    by_group = rows.groupby(group_by)[["hit", "cited"]].mean().mul(100).round(0)
+    by_group.columns = ["Hit rate %", "Cited %"]
+    by_group.insert(0, "Questions", rows.groupby(group_by).size())
+    st.dataframe(by_group, width="stretch")
 
     # Every question in one table
     st.subheader("🧾 All questions")
     table = rows.copy()
-    for col in ["hit", "correct", "judge_correct", "faithful", "relevant", "cited", "honest"]:
-        if col in table:
-            table[col] = table[col].map({True: "✅", False: "❌"}).fillna("–")
-    show_cols = [c for c in ["id", "type", "question", "hit", "rank", "correct", "judge_correct",
-                             "faithful", "relevant", "cited", "honest"] if c in table]
+    for col in YES_NO_COLUMNS:
+        table[col] = table[col].map({True: "✅", False: "❌"})
+    show_cols = ["id", "category", "question", "expected", "answer", "hit", "rank", "cited"]
     st.dataframe(table[show_cols], width="stretch", hide_index=True)
     st.download_button("⬇️ Download results (CSV)", rows.to_csv(index=False).encode("utf-8"),
                        "eval_results.csv", "text/csv")
@@ -220,11 +214,10 @@ def show_scores(data):
     r = rows[rows["id"] == chosen.split(" · ")[0]].iloc[0]
     left, right = st.columns(2)
     with left:
-        st.markdown(f"**Expected fact:** `{r['expected'] or '(should say it does not know)'}`")
+        st.markdown("**Expected answer:**")
+        st.success(safe_md(r["expected"]))
         st.markdown("**Bot answer:**")
         st.info(safe_md(r["answer"]))
-        if isinstance(r.get("judge_reason"), str):
-            st.markdown(f"**Judge says:** {safe_md(r['judge_reason'])}")
     with right:
         st.markdown("**Retrieved chunks (file, page, score):**")
         st.write(r["retrieved"] or "Nothing retrieved")
@@ -232,25 +225,22 @@ def show_scores(data):
 
 def evaluation_page():
     st.title("📊 RAG evaluation")
-    st.caption("Measures the two halves of RAG on a test set with known answers: "
-               "did we **find** the right chunks, and did the LLM **write** a correct, grounded answer?")
+    st.caption("The chatbot gets only the question. The answer key is used afterwards: the evidence marks "
+               "the **search** automatically, and you compare the bot's answer with the expected answer.")
 
-    with st.expander("ℹ️ What do the metrics mean?"):
-        st.table(pd.DataFrame({"Metric": METRIC_HELP.keys(), "Meaning": METRIC_HELP.values()}))
-        st.markdown("Faithfulness, relevance and judged correctness use **LLM-as-a-judge** "
-                    "(Gemini grades each answer). The judge can be wrong too, so the plain text check "
-                    "stays next to it. When they disagree, read the answer yourself.")
+    with st.expander("ℹ️ What do the scores mean?"):
+        st.table(pd.DataFrame({"Score": METRIC_HELP.keys(), "Meaning": METRIC_HELP.values()}))
 
     tests = ev.load_tests()
-    types = sorted({t["type"] for t in tests})
+    categories = sorted({t["category"] for t in tests})
 
     with st.form("run_eval"):
         c1, c2 = st.columns([3, 1])
-        chosen_types = c1.multiselect("Question types to test", types, default=types)
+        chosen = c1.multiselect("Categories to test", categories, default=categories)
         pause = c2.number_input("Pause between LLM calls (s)", 0, 30, 5,
                                 help="Free Gemini keys allow only a few calls per minute.")
-        selected = [t for t in tests if t["type"] in chosen_types]
-        st.caption(f"{len(selected)} questions · about {2 * len(selected)} Gemini calls · "
+        selected = [t for t in tests if t["category"] in chosen]
+        st.caption(f"{len(selected)} questions · at most {len(selected)} Gemini calls (one answer each) · "
                    f"uses the top-K / min score from the sidebar")
         start = st.form_submit_button("▶️ Run evaluation", type="primary")
 
@@ -259,7 +249,7 @@ def evaluation_page():
         bar = st.progress(0.0, text="Starting...")
         for i, t in enumerate(selected, start=1):
             bar.progress((i - 1) / len(selected), text=f"{i}/{len(selected)}: {t['question']} "
-                     "(if the rate limit is hit, it waits a minute and continues)")
+                         "(if Gemini is busy, it waits a minute and continues)")
             try:
                 rows.append(ev.evaluate_one(t, embedder, collection, llm,
                                             top_k, min_score, rag.LLM_MODEL, pause))
@@ -267,7 +257,7 @@ def evaluation_page():
                 st.error(f"Stopped at {t['id']}: {e}")
                 break
         bar.empty()
-        if rows:
+        if rows:                                 # save what we have, even if it stopped early
             ev.save_results(rows, {"top_k": top_k, "min_score": min_score, "model": rag.LLM_MODEL})
             st.success(f"Evaluated {len(rows)} questions. Results saved to eval_results.json.")
 
