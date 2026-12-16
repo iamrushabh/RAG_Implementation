@@ -258,7 +258,44 @@ def read_pdf(pdf_path):
     return records
 ```
 
-Then run your **Step 4.8 "run for all PDFs and save"** cell from the Step 1 guide, **unchanged**. It writes the same `output/pages.jsonl`, now with table-aware text.
+### Step 2.6: Save the result to `pages.jsonl` (don't skip this!)
+
+Steps 2.1 to 2.5 only **define** the new functions. Nothing is written to disk yet. So `output/pages.jsonl` still holds the **old** text until you run this cell.
+
+Run it **right after** the Step 2.5 cell:
+
+```python
+import json
+
+pdf_files = sorted(DATA_FOLDER.rglob("*.pdf"))
+
+all_records = []
+for pdf_path in pdf_files:
+    records = read_pdf(pdf_path)                  # the NEW table-aware read_pdf from Step 2.5
+    print(f"{pdf_path.name:<35} -> {len(records)} pages kept", flush=True)
+    all_records.extend(records)
+
+OUTPUT_FILE = Path("output") / "pages.jsonl"
+OUTPUT_FILE.parent.mkdir(exist_ok=True)
+with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
+    for record in all_records:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+print("Total pages saved:", len(all_records))
+```
+
+It takes **about 5½ minutes** (because of `find_tables()`). `flush=True` makes each file name appear as soon as it's done, so you can see it working.
+
+**Check that the tables were really saved:**
+
+```python
+page_11 = [r for r in all_records if r["metadata"]["source"] == "Leave_Policy.pdf" and r["metadata"]["page"] == 11][0]
+print("Tables saved as rows?", "Leave type: Casual Leave (CL)" in page_11["text"])
+```
+
+**You should see:** `Total pages saved: 230` and `Tables saved as rows? True`.
+
+> ⚠️ **Run this cell BEFORE your DOCX cells.** The DOCX guide defines its own `clean_cell` and `table_to_text` with the **same names**. If those cells ran last, Python uses the DOCX versions, and the DOCX `clean_cell` can't handle the empty (`None`) cells that PDF tables have. If that happened, simply re-run the cells of Steps 2.2 to 2.5 first, then this one.
 
 ---
 
