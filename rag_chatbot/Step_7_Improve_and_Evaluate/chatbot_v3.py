@@ -61,7 +61,8 @@ def plan_searches(question, history=()):
             break                                              # it worked
         except Exception as error:
             busy = "429" in str(error) or "503" in str(error)
-            if busy and attempt < 2:
+            daily_limit = "per day" in str(error).lower()          # waiting 10 seconds won't help
+            if busy and not daily_limit and attempt < 2:
                 print("Gemini is busy, planning again in 10 seconds...")
                 time.sleep(10)
             else:

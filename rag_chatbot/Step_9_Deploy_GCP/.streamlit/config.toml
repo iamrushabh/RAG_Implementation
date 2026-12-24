@@ -1,0 +1,18 @@
+# Look and behaviour of the business app (Streamlit reads this from the folder you start it in)
+
+[theme]
+primaryColor = "#1565C0"                 # buttons, links: TechNova blue
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F4F6FA"     # sidebar, cards
+textColor = "#1B1F24"
+font = "sans serif"
+
+[client]
+toolbarMode = "minimal"                  # hide the developer menu
+showErrorDetails = false                 # users see a short message, not Python errors
+
+[server]
+headless = true                          # don't try to open a browser (needed in the container)
+
+[browser]
+gatherUsageStats = false

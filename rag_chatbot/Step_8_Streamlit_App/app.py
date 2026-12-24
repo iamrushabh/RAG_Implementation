@@ -155,7 +155,11 @@ def chat_page():
             try:
                 result = rag.ask(question, history)
             except Exception as e:
-                st.error(f"The LLM call failed: {e}")
+                if "per day" in str(e).lower():
+                    st.error("🚫 The Gemini free daily limit is used up. It resets after midnight US Pacific "
+                             "time (about 1:30 PM in India). Or use a paid key / another model.")
+                else:
+                    st.error(f"The LLM call failed: {e}")
                 st.session_state.messages.pop()          # remove the unanswered question
                 return
         st.markdown(safe_md(result["answer"]))
@@ -242,6 +246,9 @@ def show_scores_by_group(rows):
         table["cited"] = table["cited"].where(table["answerable"].fillna(True).astype(bool))
     table["cited"] = pd.to_numeric(table["cited"], errors="coerce")
     columns = {"hit": "Hit rate %", "cited": "Cited %"}
+    if "recall" in table:                                              # older result files have no recall
+        table["recall"] = pd.to_numeric(table["recall"], errors="coerce")
+        columns = {"hit": "Hit rate %", "recall": "Recall %", "cited": "Cited %"}
     if "verdict" in table:
         table["correct"] = table["verdict"] == "correct"
         columns["correct"] = "Correct %"
@@ -259,6 +266,9 @@ def show_all_questions(rows):
     for column in ["hit", "cited"]:
         table[column] = table[column].map({True: "✅", False: "❌"}).fillna("–")
     columns = ["id", "category", "question", "expected", "answer", "hit", "rank", "cited"]
+    if "recall" in table:                                              # share of facts found: 0.67 = 2 of 3
+        table["recall"] = table["recall"].map(lambda x: "–" if pd.isna(x) else f"{x:.0%}")
+        columns.insert(columns.index("hit") + 1, "recall")
     if "verdict" in table:
         columns.append("verdict")
     st.dataframe(table[columns], width="stretch", hide_index=True)

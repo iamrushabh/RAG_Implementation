@@ -1,0 +1,15 @@
+# Leave EVERYTHING out of the container (.env with the key, ragenv, notebooks, raw documents)...
+*
+
+# ...except the files the app needs:
+!rag_chatbot/Step_4_Vector_Database/chroma_db
+!rag_chatbot/Step_7_Improve_and_Evaluate/retriever_v3.py
+!rag_chatbot/Step_7_Improve_and_Evaluate/chatbot_v3.py
+!rag_chatbot/Step_8_Streamlit_App/rag_engine.py
+!rag_chatbot/Step_8_Streamlit_App/eval_results_v3_eval_set.json
+!rag_chatbot/Step_9_Deploy_Azure
+
+# ...but never these, even inside the folders above
+**/__pycache__
+**/.env
+rag_chatbot/Step_9_Deploy_Azure/feedback.jsonl

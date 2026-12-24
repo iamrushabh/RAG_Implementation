@@ -1,0 +1,22 @@
+# What "gcloud builds submit" uploads to Google Cloud (same idea as .gitignore).
+# Upload only the container recipe and the folders the app needs; .dockerignore then picks the exact files.
+
+# Leave out everything at the top level...
+/*
+# ...except these:
+!/Dockerfile
+!/.dockerignore
+!/rag_chatbot/
+
+# Inside rag_chatbot: only these folders
+/rag_chatbot/*
+!/rag_chatbot/Step_4_Vector_Database/
+!/rag_chatbot/Step_7_Improve_and_Evaluate/
+!/rag_chatbot/Step_8_Streamlit_App/
+!/rag_chatbot/Step_9_Deploy_Azure/
+
+# Never upload these
+.env
+__pycache__/
+*.ipynb
+feedback.jsonl

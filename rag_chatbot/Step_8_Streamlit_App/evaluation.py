@@ -54,7 +54,8 @@ def with_retry(fn, *args, tries=4):
             return fn(*args)
         except Exception as e:
             busy = "429" in str(e) or "503" in str(e)   # 429 = too many calls, 503 = overloaded
-            if not busy or attempt == tries - 1:
+            daily_limit = "per day" in str(e).lower()   # free key: 500 calls a day, waiting won't help
+            if not busy or daily_limit or attempt == tries - 1:
                 raise
             print("Gemini is busy, waiting 60 seconds...")
             time.sleep(60)
