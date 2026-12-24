@@ -1,7 +1,24 @@
+# Libraries for running Steps 1–8 on your own computer.
+# (The cloud app in Step 9 uses its own pinned list: rag_chatbot/Step_9_Deploy_GCP/requirements.txt)
+
+# Step 1: read the documents
 pymupdf
-python-docx
+python-docx>=1.0
+openpyxl
+
+# Steps 3–5: embeddings, vector database, search
+numpy
 sentence-transformers
 chromadb
+rank-bm25
+
+# Step 6: answers from Gemini
 google-genai
 python-dotenv
+
+# Steps 7–8: evaluation and the web app
+pandas
 streamlit
+
+# Run the notebooks in VS Code / Jupyter
+ipykernel

@@ -18,4 +18,4 @@ Thumbs.db
 .vscode/
 
 # User feedback from the business app
-rag_chatbot/Step_9_Deploy_Azure/feedback.jsonl
+rag_chatbot/Step_9_Deploy_GCP/feedback.jsonl

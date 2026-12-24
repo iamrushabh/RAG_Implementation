@@ -5,7 +5,7 @@ Pages:  💬 Ask HR  ·  📊 Quality report  ·  ⚙️ How it works
 The chatbot itself is the same v3 chatbot (rag_engine.py in Step 8 -> Step 7 files).
 
 Run it on your laptop:
-    cd rag_chatbot\\Step_9_Deploy_Azure
+    cd rag_chatbot\\Step_9_Deploy_GCP
     ..\\..\\ragenv\\Scripts\\streamlit.exe run business_app.py
 """
 import json
@@ -17,7 +17,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-THIS_FOLDER = Path(__file__).parent                                  # Step_9_Deploy_Azure
+THIS_FOLDER = Path(__file__).parent                                  # Step_9_Deploy_GCP
 STEP8_FOLDER = THIS_FOLDER.parent / "Step_8_Streamlit_App"
 sys.path.append(str(STEP8_FOLDER))                                   # to import rag_engine
 

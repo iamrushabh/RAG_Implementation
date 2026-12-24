@@ -28,10 +28,10 @@ Your laptop ──upload code──► Azure Container Registry ──► Azure 
 
 | File | What it does |
 |---|---|
-| `rag_chatbot/Step_9_Deploy_Azure/business_app.py` | The business app: 💬 Ask HR · 📊 Quality report · ⚙️ How it works |
-| `rag_chatbot/Step_9_Deploy_Azure/.streamlit/config.toml` | Colours, hides the developer menu |
-| `rag_chatbot/Step_9_Deploy_Azure/requirements.txt` | The libraries, with exact versions |
-| `rag_chatbot/Step_9_Deploy_Azure/download_models.py` | Puts the 2 models **inside** the container |
+| `rag_chatbot/Step_9_Deploy_GCP/business_app.py` | The business app: 💬 Ask HR · 📊 Quality report · ⚙️ How it works |
+| `rag_chatbot/Step_9_Deploy_GCP/.streamlit/config.toml` | Colours, hides the developer menu |
+| `rag_chatbot/Step_9_Deploy_GCP/requirements.txt` | The libraries, with exact versions |
+| `rag_chatbot/Step_9_Deploy_GCP/download_models.py` | Puts the 2 models **inside** the container |
 | `Dockerfile` (project folder) | The recipe for the container |
 | `.dockerignore` (project folder) | Which files go in. Only what the app needs: **never `.env`** |
 
@@ -42,7 +42,7 @@ The business app uses the **same chatbot** as Step 8 (`rag_engine.py` → `retri
 ## Part A: Try the business app on your laptop
 
 ```powershell
-cd $HOME\Desktop\Tech_Nova_Solutions\rag_chatbot\Step_9_Deploy_Azure
+cd $HOME\Desktop\Tech_Nova_Solutions\rag_chatbot\Step_9_Deploy_GCP
 ..\..\ragenv\Scripts\streamlit.exe run business_app.py
 ```
 
