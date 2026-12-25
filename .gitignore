@@ -25,3 +25,6 @@ naive_rag/chroma_db/
 
 # Hybrid RAG database (made by hybrid_rag/retriever.py)
 hybrid_rag/chroma_db/
+
+# Re-rank RAG database (made by rerank_rag/retriever.py)
+rerank_rag/chroma_db/
