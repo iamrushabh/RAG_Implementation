@@ -22,3 +22,6 @@ rag_chatbot/Step_9_Deploy_GCP/feedback.jsonl
 
 # Naive RAG database (made by naive_rag/retriever.py)
 naive_rag/chroma_db/
+
+# Hybrid RAG database (made by hybrid_rag/retriever.py)
+hybrid_rag/chroma_db/
