@@ -19,3 +19,6 @@ Thumbs.db
 
 # User feedback from the business app
 rag_chatbot/Step_9_Deploy_GCP/feedback.jsonl
+
+# Naive RAG database (made by naive_rag/retriever.py)
+naive_rag/chroma_db/
