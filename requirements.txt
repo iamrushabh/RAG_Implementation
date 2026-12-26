@@ -1,24 +1,20 @@
-# Libraries for running Steps 1–8 on your own computer.
-# (The cloud app in Step 9 uses its own pinned list: rag_chatbot/Step_9_Deploy_GCP/requirements.txt)
+# Libraries for the RAG comparison (install with: pip install -r requirements.txt)
 
-# Step 1: read the documents
+# Read the documents
 pymupdf
 python-docx>=1.0
 openpyxl
 
-# Steps 3–5: embeddings, vector database, search
-numpy
+# Embeddings, vector database, keyword search, re-ranker
 sentence-transformers
 chromadb
 rank-bm25
 
-# Step 6: answers from Gemini
+# Answers from Gemini (optional: needs GEMINI_API_KEY in .env)
 google-genai
 python-dotenv
 
-# Steps 7–8: evaluation and the web app
-pandas
+# The app
 streamlit
-
-# Run the notebooks in VS Code / Jupyter
-ipykernel
+pandas
+altair

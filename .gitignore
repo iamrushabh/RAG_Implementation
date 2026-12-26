@@ -17,5 +17,12 @@ __pycache__/
 Thumbs.db
 .vscode/
 
-# User feedback from the business app
-rag_chatbot/Step_9_Deploy_GCP/feedback.jsonl
+
+# RAG comparison: made by the code, rebuilt automatically
+rag_comparison/chroma_db/
+rag_comparison/output/
+
+# Databases left over from the version branches (naive-rag, hybrid-rag, rerank-rag)
+naive_rag/chroma_db/
+hybrid_rag/chroma_db/
+rerank_rag/chroma_db/
