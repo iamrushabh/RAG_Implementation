@@ -25,7 +25,17 @@ All 3 read the documents the same way: PDF, Word and Excel, with **tables turned
 | Context Precision | 0.388 | 0.463 | **0.587** |
 | Search time per question | ~0.07 s | ~0.1 s | ~1.6 s |
 
-With the top 6 chunks, re-rank finds the answer for **86.8%** of the questions (naive 73.6%, hybrid 76.9%).
+
+| Metric @ top 6 | Naive | Hybrid | **Re-rank** |
+|---|---|---|---|
+| Hit Rate | 0.736 | 0.769 | **0.868** |
+| MRR | 0.450 | 0.503 | **0.615** |
+| Precision | 0.170 | 0.192 | **0.216** |
+| Recall | 0.648 | 0.690 | **0.775** |
+| Context Precision | 0.428 | 0.484 | **0.585** |
+
+With the top 6 chunks, re-rank finds the answer for **86.8%** of the questions.
+Hit Rate and Recall go up with more chunks; Precision goes down, because more of the 6 places are filled with chunks that don't contain the evidence.
 Re-ranking gives the biggest gain; the cost is a slower search. Times were measured on a laptop CPU.
 
 ## The app
