@@ -1,8 +1,8 @@
 """
 STEP 1: INGESTION = read the documents, WITH tables.
 
-Reads every PDF and Word file, like the naive version, but tables are read properly.
-Each table row becomes one line that carries its column names:
+Reads every PDF, Word and Excel file. Tables are read properly:
+each table row becomes one line that carries its column names:
 
     Leave type | Annual entitlement | Carry forward          (a table)
     Casual Leave (CL) | 8 days | No
@@ -14,9 +14,11 @@ So a row still makes sense on its own, even when it ends up alone in a chunk.
 Run it on its own to see what it reads:
     python ingestion.py
 """
+from datetime import date
 from pathlib import Path
 
 import docx       # reads Word files   (pip install python-docx, version 1.0 or newer)
+import openpyxl   # reads Excel files  (pip install openpyxl)
 import pymupdf    # reads PDF files    (pip install pymupdf)
 
 DATA_FOLDER = Path(__file__).parent.parent / "TechNova_Employee_Chatbot_Dataset" / "TechNova_Employee_Chatbot_Dataset"
@@ -105,8 +107,46 @@ def read_docx(path):
     return [{"text": "\n".join(lines), "source": path.name, "page": 1}]
 
 
+# ---------------------------------------------------------------
+# Excel
+# ---------------------------------------------------------------
+# Only these sheets are read: they hold company RULES (tax slabs, holidays, ...).
+# The other sheets are registers with employee names and IDs. Personal data
+# must never go into a chatbot, so those sheets are skipped on purpose.
+POLICY_SHEETS = {
+    "Salary_Structure.xlsx": ["Assumptions", "Grades", "PT_Slabs", "Tax_Slabs", "Structure_Comparison"],
+    "Holiday_and_Overtime_Policy.xlsx": ["Holiday_Calendar", "Optional_Holidays", "Holiday_Summary", "OT_Rules"],
+    "Full_and_Final_Settlement.xlsx": ["Assumptions"],
+}
+
+
+def cell_to_text(cell):
+    """One Excel cell -> text, written the way a person reads it."""
+    value = cell.value
+    if value is None:
+        return ""
+    if isinstance(value, date):                                   # 2026-04-03 -> 3 April 2026
+        return f"{value.day} {value:%B %Y}"
+    if isinstance(value, (int, float)) and "%" in cell.number_format:
+        return f"{value * 100:g}%"                                # 0.2 -> 20%
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))                                    # 1400.0 -> 1400
+    return str(value)
+
+
+def read_excel(path):
+    """One Excel file -> one record per policy sheet."""
+    workbook = openpyxl.load_workbook(path, data_only=True)       # data_only = results, not formulas
+    records = []
+    for number, sheet_name in enumerate(POLICY_SHEETS.get(path.name, []), start=1):
+        rows = [[cell_to_text(cell) for cell in row] for row in workbook[sheet_name].iter_rows()]
+        text = f"Sheet: {sheet_name.replace('_', ' ')}\n" + table_to_text(rows)
+        records.append({"text": text, "source": path.name, "page": number})
+    return records
+
+
 def load_documents():
-    """Read all PDF and Word files in the dataset folder."""
+    """Read all PDF, Word and Excel files in the dataset folder."""
     documents = []
     for path in sorted(DATA_FOLDER.rglob("*")):
         if path.suffix == ".pdf":
@@ -114,6 +154,8 @@ def load_documents():
             documents += read_pdf(path)
         elif path.suffix == ".docx":
             documents += read_docx(path)
+        elif path.suffix == ".xlsx":
+            documents += read_excel(path)
     return documents
 
 

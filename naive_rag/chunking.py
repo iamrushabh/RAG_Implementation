@@ -11,7 +11,7 @@ Run it on its own to see the chunks:
 from ingestion import load_documents
 
 CHUNK_SIZE = 200    # words per chunk
-OVERLAP = 40        # words shared by two neighbouring chunks
+OVERLAP = 40     # words shared by two neighbouring chunks
 
 
 def split_text(text):
