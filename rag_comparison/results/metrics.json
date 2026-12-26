@@ -7,7 +7,6 @@
    "K": 3,
    "Hit Rate": 0.495,
    "MRR": 0.397,
-   "Precision": 0.212,
    "Recall": 0.421,
    "Context Precision": 0.388,
    "Seconds per question": 0.071
@@ -17,7 +16,6 @@
    "K": 6,
    "Hit Rate": 0.736,
    "MRR": 0.45,
-   "Precision": 0.17,
    "Recall": 0.648,
    "Context Precision": 0.428,
    "Seconds per question": 0.071
@@ -27,7 +25,6 @@
    "K": 3,
    "Hit Rate": 0.571,
    "MRR": 0.458,
-   "Precision": 0.256,
    "Recall": 0.495,
    "Context Precision": 0.463,
    "Seconds per question": 0.107
@@ -37,7 +34,6 @@
    "K": 6,
    "Hit Rate": 0.769,
    "MRR": 0.503,
-   "Precision": 0.192,
    "Recall": 0.69,
    "Context Precision": 0.484,
    "Seconds per question": 0.107
@@ -47,7 +43,6 @@
    "K": 3,
    "Hit Rate": 0.747,
    "MRR": 0.59,
-   "Precision": 0.33,
    "Recall": 0.634,
    "Context Precision": 0.587,
    "Seconds per question": 1.688
@@ -57,7 +52,6 @@
    "K": 6,
    "Hit Rate": 0.868,
    "MRR": 0.615,
-   "Precision": 0.216,
    "Recall": 0.775,
    "Context Precision": 0.585,
    "Seconds per question": 1.688

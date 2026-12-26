@@ -20,7 +20,6 @@ All 3 read the documents the same way: PDF, Word and Excel, with **tables turned
 |---|---|---|---|
 | Hit Rate | 0.495 | 0.571 | **0.747** |
 | MRR | 0.397 | 0.458 | **0.590** |
-| Precision | 0.212 | 0.256 | **0.330** |
 | Recall | 0.421 | 0.495 | **0.634** |
 | Context Precision | 0.388 | 0.463 | **0.587** |
 | Search time per question | ~0.07 s | ~0.1 s | ~1.6 s |
@@ -30,12 +29,11 @@ All 3 read the documents the same way: PDF, Word and Excel, with **tables turned
 |---|---|---|---|
 | Hit Rate | 0.736 | 0.769 | **0.868** |
 | MRR | 0.450 | 0.503 | **0.615** |
-| Precision | 0.170 | 0.192 | **0.216** |
 | Recall | 0.648 | 0.690 | **0.775** |
 | Context Precision | 0.428 | 0.484 | **0.585** |
 
 With the top 6 chunks, re-rank finds the answer for **86.8%** of the questions.
-Hit Rate and Recall go up with more chunks; Precision goes down, because more of the 6 places are filled with chunks that don't contain the evidence.
+Hit Rate and Recall go up with more chunks, because there are more chances to catch the evidence.
 Re-ranking gives the biggest gain; the cost is a slower search. Times were measured on a laptop CPU.
 
 ## The app
@@ -64,7 +62,7 @@ rag_comparison/
   hybrid_rag.py    method 2: whole-line chunks + meaning + keyword search (RRF)
   rerank_rag.py    method 3: hybrid search + CrossEncoder re-ranking
   answer.py        the LLM answer (Gemini), the same prompt for every method
-  evaluate.py      5 standard metrics for all methods -> results/metrics.json
+  evaluate.py      4 standard metrics for all methods -> results/metrics.json
   app.py           the Streamlit app
 RAG_Eval_Set_v3.jsonl                  the 100 test questions
 TechNova_Employee_Chatbot_Dataset/     the documents
@@ -88,7 +86,6 @@ To score the methods again: `cd rag_comparison` then `python evaluate.py` (about
 |---|---|
 | Hit Rate@K | 1 if at least one relevant chunk is in the top K |
 | MRR | average of 1 ÷ place of the first relevant chunk |
-| Precision@K | relevant chunks ÷ K |
 | Recall@K | evidence facts found ÷ all evidence facts |
 | Context Precision@K | Ragas: Σ (Precision@k × v_k) ÷ relevant chunks |
 

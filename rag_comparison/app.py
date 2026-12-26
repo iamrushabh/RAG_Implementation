@@ -33,7 +33,7 @@ METHOD_INFO = {
     "Hybrid RAG": "whole-line chunks · meaning + keyword search (RRF)",
     "Re-rank RAG": "hybrid search · then a CrossEncoder re-orders the top 20",
 }
-METRICS = ["Hit Rate", "MRR", "Precision", "Recall", "Context Precision"]
+METRICS = ["Hit Rate", "MRR", "Recall", "Context Precision"]
 FILE_TYPES = {".pdf": "PDF", ".docx": "Word", ".xlsx": "Excel"}
 
 
@@ -316,7 +316,7 @@ def evaluation_page():
               .highlight_min(subset=["Seconds per question"], props="font-weight:700;background-color:#e6f4ea"))
     st.dataframe(styled, width="stretch")
 
-    # Chart: the 5 metrics, one bar per method
+    # Chart: the 4 metrics, one bar per method
     long = table[METRICS].reset_index().melt(id_vars="Method", var_name="Metric", value_name="Score")
     chart = alt.Chart(long).mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4, stroke="#ffffff", strokeWidth=2).encode(
         x=alt.X("Metric:N", sort=METRICS, title=None, axis=alt.Axis(labelAngle=0)),
@@ -369,12 +369,8 @@ def evaluation_page():
 |---|---|---|
 | **Hit Rate@K** | 1 if at least one relevant chunk is in the top K | Did we find the answer at all? |
 | **MRR** | average of 1 ÷ place of the first relevant chunk | Is the first right chunk near the top? |
-| **Precision@K** | relevant chunks ÷ K | How much of what we return is useful? |
 | **Recall@K** | evidence facts found ÷ all evidence facts | Did we find **all** the facts needed? |
 | **Context Precision@K** | Ragas: Σ (Precision@k × v_k) ÷ relevant chunks | Are the right chunks ranked first? |
-
-Precision looks low for every method because many questions have only 1 or 2 relevant chunks:
-with K = {top_k}, the other places must be filled with something.
 """)
 
 

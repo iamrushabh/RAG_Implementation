@@ -2,7 +2,7 @@
 EVALUATION = how good is the search of each RAG method?
 
 Asks every test question to all 3 methods, looks at the top K chunks,
-and calculates 5 standard retrieval metrics. No LLM is used, so it is free.
+and calculates 4 standard retrieval metrics. No LLM is used, so it is free.
 The results are saved in results/metrics.json (the app shows them).
 
 Run it (takes about 5 minutes):
@@ -11,7 +11,6 @@ Run it (takes about 5 minutes):
 The formulas follow the standard definitions:
   - Hit Rate@K ........ LlamaIndex HitRate (default)
   - MRR ............... Wikipedia "Mean reciprocal rank"
-  - Precision@K ....... Wikipedia "Evaluation measures (information retrieval)"
   - Recall@K .......... Ragas context recall (reference-based, no LLM)
   - Context Precision . Ragas Context Precision@K
 """
@@ -51,7 +50,7 @@ def is_relevant(chunk_text, facts):
 
 
 # ---------------------------------------------------------------
-# The 5 metrics (one question at a time)
+# The 4 metrics (one question at a time)
 # ---------------------------------------------------------------
 # "relevance" is a list like [False, True, False]:
 # was the chunk at place 1, 2, 3 relevant?
@@ -67,11 +66,6 @@ def reciprocal_rank(relevance):
         if relevant:
             return 1 / place
     return 0.0
-
-
-def precision_at_k(relevance):
-    """Relevant chunks in the top K / number of chunks retrieved."""
-    return sum(relevance) / len(relevance)
 
 
 def recall_at_k(chunk_texts, facts):
@@ -107,7 +101,7 @@ def evaluate():
 
     for method in METHODS:
         print(f"Testing {method.NAME}...")
-        totals = {K: {"Hit Rate": 0, "MRR": 0, "Precision": 0, "Recall": 0, "Context Precision": 0} for K in K_VALUES}
+        totals = {K: {"Hit Rate": 0, "MRR": 0, "Recall": 0, "Context Precision": 0} for K in K_VALUES}
         start = time.time()
 
         for q, row in zip(questions, per_question):
@@ -118,7 +112,6 @@ def evaluate():
                 relevance = relevance_all[:K]
                 totals[K]["Hit Rate"] += hit_rate(relevance)
                 totals[K]["MRR"] += reciprocal_rank(relevance)
-                totals[K]["Precision"] += precision_at_k(relevance)
                 totals[K]["Recall"] += recall_at_k(chunk_texts[:K], q["evidence"])
                 totals[K]["Context Precision"] += context_precision_at_k(relevance)
 
