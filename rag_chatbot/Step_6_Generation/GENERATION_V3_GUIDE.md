@@ -132,31 +132,21 @@ These are the instructions for **Gemini call 1**. Gemini must **not** answer her
 ```python
 MAX_SEARCHES = 3           # search questions per user question
 
-PLAN_PROMPT = f"""You prepare searches for an HR policy search engine. Do NOT answer the question.
-
-Write 1 to {MAX_SEARCHES} short search questions that together find everything needed for the answer.
-- A simple question needs only 1 search question. Keep its words.
-- If it asks for several things, write one search question for each thing.
-- If it describes a personal situation, use policy words.
-  "I want to visit my village for 5 days" -> "Which leave type is for planned personal travel?",
-  "What is the maximum number of days of casual leave in a row?", "How early must planned leave be applied for?"
-- If it is a follow-up ("and for interns?"), use the chat history to make it complete.
-- Keep grades, numbers, dates, places and years. Write "2025" only if the user asks about old rules.
-- Do not invent facts.
-
-Return only a JSON list of strings."""
+PLAN_PROMPT = f"""Rewrite the user's question as 1 to {MAX_SEARCHES} short search queries for a document search.
+- A simple question needs 1 query. Keep the user's words.
+- A question with several parts needs 1 query per part.
+- A follow-up question: use the chat history to make it complete.
+Do not answer the question. Return only a JSON list of strings."""
 ```
 
-Each line solves one problem:
+The prompt is **general**: it works for any documents and any question, with no HR examples and no special cases. Each line does one job:
 
-| Rule | Solves |
+| Line | Job |
 |---|---|
-| "A simple question needs only 1 search. Keep its words." | Simple questions stay simple |
-| "one search question for each thing" | Problem 3: several rules |
-| "use policy words" + the village example | Problem 1: story questions |
-| "use the chat history" | Problem 2: follow-ups |
-| "Keep grades, numbers... Write 2025 only if..." | Gemini mustn't drop `G3` or add "2025" (which would turn on the old rules) |
-| "Return only a JSON list" | So Python can read the answer |
+| "A simple question needs 1 query. Keep the user's words." | Simple questions stay simple |
+| "1 query per part" | A question that asks several things gets one search per thing |
+| "use the chat history" | Follow-ups like "and for interns?" become complete questions |
+| "Do not answer… Return only a JSON list" | Gemini only plans, and Python can read the result |
 
 ### Step 2.4: Plan the searches (Gemini call 1)
 
@@ -285,35 +275,32 @@ for i, chunk in enumerate(retrieve_all(searches), start=1):
 
 ### Step 2.6: The answer rules
 
-These are the instructions for **Gemini call 2**. Rules 1, 2, 3 and 6 are like v2. Rules 4 and 5 are **new**, and rule 2 and 3 have one new line each:
+These are the instructions for **Gemini call 2**. Like the plan prompt, they are **general**: 7 short rules that work for any documents:
 
 ```python
 NO_ANSWER = "I could not find this in the TechNova policy documents. Please contact HR."
 
-ANSWER_PROMPT = f"""You are the TechNova HR assistant. You answer employee questions about TechNova company policies.
-
-Rules:
-1. Answer ONLY with information from the sources given to you. Do not use outside knowledge.
-2. If the sources do not contain the answer, reply exactly: "{NO_ANSWER}" Do not guess.
-   If they answer only a part, give that part and say what is missing.
-3. Each source has a line with its document, version and section.
-   "Current policy (version 4.0...)" means the rule applies now.
-   "ARCHIVED old policy (version 3.0, 2025)" means the rule no longer applies.
-   "Reference" can show old and new values side by side. Give the 2026 (v4.0) value.
-   Use old rules only when the user asks about them, and then say clearly that it is the old rule.
-4. The user may describe a personal situation. Apply the rules in the sources to it, and say which rule you used.
-5. If the answer depends on something the user did not say (for example the grade), give the rule for each case
-   in a short list, or ask for that detail.
-6. After each fact, add the source number in square brackets, like [Source 1].
-7. Keep the answer short and clear: a few sentences or a short list."""
+ANSWER_PROMPT = f"""You answer questions using only the sources given to you.
+1. Use only the sources. If they do not contain the answer, reply exactly: "{NO_ANSWER}"
+2. If the sources answer only part of the question, give that part and say what is missing.
+3. If the sources disagree, use the most recent version.
+4. If the question describes a situation or needs a calculation, apply the rules and give the final result.
+5. If the answer depends on a detail the user did not give, give the answer for each case or ask for it.
+6. After each fact, add its source number, like [Source 1].
+7. Keep the answer short and clear."""
 ```
 
-| Rule | What's new | Example |
-|---|---|---|
-| 2 | "give that part and say what is missing" | Better than refusing when only half is found |
-| 3 | "Reference ... Give the 2026 value" | Excel rows have **both** years: `2025 (v3.0): 40%; 2026 (v4.0): 50%` |
-| **4** | **Apply** the rules to the user's story | "5 days for Elephanta" → casual leave allows max 3 days in a row, so use earned leave |
-| **5** | Missing details | "What's my notice period?" depends on the grade → list per grade, or ask |
+| Rule | Why |
+|---|---|
+| 1. Only the sources, else the fixed "not found" sentence | No guessing, no outside knowledge |
+| 2. Give the part that was found, say what is missing | Better than refusing when only half is found |
+| 3. Sources disagree → the most recent version | Documents often have old and new versions (here: 2025 and 2026 rules) |
+| 4. Situation or calculation → apply the rules, give the final result | Without it, the bot explained the rules but forgot the final number (tested: scenario questions dropped to 2 of 6) |
+| 5. A missing detail → each case, or ask | Answers that depend on something the user didn't say (a grade, a month) |
+| 6. A source number after each fact | Every fact can be checked |
+| 7. Short and clear | Easy to read |
+
+> 💡 **Why so short?** A prompt full of special cases ("if the user mentions a village…") fixes one question and can break others. General rules plus **good search** work better. Old rules are already hidden by the search, unless the question asks for them.
 
 ### Step 2.7: The `ask` function: plan → retrieve → answer
 
@@ -422,19 +409,11 @@ gemini = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 # ---------------------------------------------------------------
 # 1. Plan the searches
 # ---------------------------------------------------------------
-PLAN_PROMPT = f"""You prepare searches for an HR policy search engine. Do NOT answer the question.
-
-Write 1 to {MAX_SEARCHES} short search questions that together find everything needed for the answer.
-- A simple question needs only 1 search question. Keep its words.
-- If it asks for several things, write one search question for each thing.
-- If it describes a personal situation, use policy words.
-  "I want to visit my village for 5 days" -> "Which leave type is for planned personal travel?",
-  "What is the maximum number of days of casual leave in a row?", "How early must planned leave be applied for?"
-- If it is a follow-up ("and for interns?"), use the chat history to make it complete.
-- Keep grades, numbers, dates, places and years. Write "2025" only if the user asks about old rules.
-- Do not invent facts.
-
-Return only a JSON list of strings."""
+PLAN_PROMPT = f"""Rewrite the user's question as 1 to {MAX_SEARCHES} short search queries for a document search.
+- A simple question needs 1 query. Keep the user's words.
+- A question with several parts needs 1 query per part.
+- A follow-up question: use the chat history to make it complete.
+Do not answer the question. Return only a JSON list of strings."""
 
 
 def plan_searches(question, history=()):
@@ -491,22 +470,14 @@ def retrieve_all(searches, question=None):
 # ---------------------------------------------------------------
 # 3. Answer
 # ---------------------------------------------------------------
-ANSWER_PROMPT = f"""You are the TechNova HR assistant. You answer employee questions about TechNova company policies.
-
-Rules:
-1. Answer ONLY with information from the sources given to you. Do not use outside knowledge.
-2. If the sources do not contain the answer, reply exactly: "{NO_ANSWER}" Do not guess.
-   If they answer only a part, give that part and say what is missing.
-3. Each source has a line with its document, version and section.
-   "Current policy (version 4.0...)" means the rule applies now.
-   "ARCHIVED old policy (version 3.0, 2025)" means the rule no longer applies.
-   "Reference" can show old and new values side by side. Give the 2026 (v4.0) value.
-   Use old rules only when the user asks about them, and then say clearly that it is the old rule.
-4. The user may describe a personal situation. Apply the rules in the sources to it, and say which rule you used.
-5. If the answer depends on something the user did not say (for example the grade), give the rule for each case
-   in a short list, or ask for that detail.
-6. After each fact, add the source number in square brackets, like [Source 1].
-7. Keep the answer short and clear: a few sentences or a short list."""
+ANSWER_PROMPT = f"""You answer questions using only the sources given to you.
+1. Use only the sources. If they do not contain the answer, reply exactly: "{NO_ANSWER}"
+2. If the sources answer only part of the question, give that part and say what is missing.
+3. If the sources disagree, use the most recent version.
+4. If the question describes a situation or needs a calculation, apply the rules and give the final result.
+5. If the answer depends on a detail the user did not give, give the answer for each case or ask for it.
+6. After each fact, add its source number, like [Source 1].
+7. Keep the answer short and clear."""
 
 
 def ask(question, history=()):
@@ -558,11 +529,11 @@ What to look for:
 
 | Question | Good sign |
 |---|---|
-| Elephanta Caves | 2 or 3 searches in policy words; the answer explains **which** leave and why (rule 4) |
+| Elephanta Caves | 2 or 3 searches; the answer explains **which** leave fits and why |
 | and for interns? | The search mentions **casual leave** and **interns** |
 | Makar Sankranti | Answer from the Excel `Holiday Calendar` |
-| Notice period | A list per grade, or a question about your grade (rule 5) |
-| Pet dog | "I could not find this..." (rule 2) |
+| Notice period | The rule for each grade, or a question about your grade (rule 5) |
+| Pet dog | "I could not find this..." (rule 1) |
 
 ---
 
@@ -594,7 +565,7 @@ What to look for:
 
 | # | Problem | Example | Fix later |
 |---|---|---|---|
-| 1 | **Bad plans give bad answers** | Gemini writes a search with the wrong words | Check `Searches:`; improve the examples in `PLAN_PROMPT` |
+| 1 | **Bad plans give bad answers** | Gemini writes a search with the wrong words | Check `Searches:`; improve `PLAN_PROMPT` |
 | 2 | **Splitting doesn't always help** | "I'm resigning with 20 days of EL. How is it paid, and when?" Its plain search already finds the right sections (real test), and 2 split searches brought in weaker chunks | Measure with the evaluation (next step) |
 | 3 | **2 calls = slower and uses more quota** | Every simple question also pays for planning | Plan only when the first search is weak |
 | 4 | **Correct answers are not checked yet** | The bot sounds sure even when it's wrong | Evaluate the answers: v3 guide, Step 6 |

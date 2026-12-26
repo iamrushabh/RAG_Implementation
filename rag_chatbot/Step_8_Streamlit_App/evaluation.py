@@ -31,10 +31,6 @@ TEST_FILE = rag.PROJECT_FOLDER / "RAG_Eval_Set_v3.jsonl"          # 100 question
 RESULTS_FILE = THIS_FOLDER / "eval_results_v3_eval_set.json"       # results for that file
 V2_RESULTS_FILE = THIS_FOLDER / "eval_results_all_docs.json"       # v2 results (compared only if the ids match)
 
-# Other test files (change BOTH lines above to use one):
-#   RAG_Test_Questions_All_Documents.jsonl -> eval_results_v3.json   (v2 results: eval_results_all_docs.json)
-#   RAG_Test_Questions.jsonl (PDF only)    -> eval_results.json (v1), eval_results_v2.json (v2)
-
 
 # ---------------------------------------------------------------
 # HELPERS

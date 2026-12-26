@@ -27,19 +27,11 @@ gemini = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 # ---------------------------------------------------------------
 # 1. Plan the searches
 # ---------------------------------------------------------------
-PLAN_PROMPT = f"""You prepare searches for an HR policy search engine. Do NOT answer the question.
-
-Write 1 to {MAX_SEARCHES} short search questions that together find everything needed for the answer.
-- A simple question needs only 1 search question. Keep its words.
-- If it asks for several things, write one search question for each thing.
-- If it describes a personal situation, use policy words.
-  "I want to visit my village for 5 days" -> "Which leave type is for planned personal travel?",
-  "What is the maximum number of days of casual leave in a row?", "How early must planned leave be applied for?"
-- If it is a follow-up ("and for interns?"), use the chat history to make it complete.
-- Keep grades, numbers, dates, places and years. Write "2025" only if the user asks about old rules.
-- Do not invent facts.
-
-Return only a JSON list of strings."""
+PLAN_PROMPT = f"""Rewrite the user's question as 1 to {MAX_SEARCHES} short search queries for a document search.
+- A simple question needs 1 query. Keep the user's words.
+- A question with several parts needs 1 query per part.
+- A follow-up question: use the chat history to make it complete.
+Do not answer the question. Return only a JSON list of strings."""
 
 
 def plan_searches(question, history=()):
@@ -96,22 +88,14 @@ def retrieve_all(searches, question=None):
 # ---------------------------------------------------------------
 # 3. Answer
 # ---------------------------------------------------------------
-ANSWER_PROMPT = f"""You are the TechNova HR assistant. You answer employee questions about TechNova company policies.
-
-Rules:
-1. Answer ONLY with information from the sources given to you. Do not use outside knowledge.
-2. If the sources do not contain the answer, reply exactly: "{NO_ANSWER}" Do not guess.
-   If they answer only a part, give that part and say what is missing.
-3. Each source has a line with its document, version and section.
-   "Current policy (version 4.0...)" means the rule applies now.
-   "ARCHIVED old policy (version 3.0, 2025)" means the rule no longer applies.
-   "Reference" can show old and new values side by side. Give the 2026 (v4.0) value.
-   Use old rules only when the user asks about them, and then say clearly that it is the old rule.
-4. The user may describe a personal situation. Apply the rules in the sources to it, and say which rule you used.
-5. If the answer depends on something the user did not say (for example the grade), give the rule for each case
-   in a short list, or ask for that detail.
-6. After each fact, add the source number in square brackets, like [Source 1].
-7. Keep the answer short and clear: a few sentences or a short list."""
+ANSWER_PROMPT = f"""You answer questions using only the sources given to you.
+1. Use only the sources. If they do not contain the answer, reply exactly: "{NO_ANSWER}"
+2. If the sources answer only part of the question, give that part and say what is missing.
+3. If the sources disagree, use the most recent version.
+4. If the question describes a situation or needs a calculation, apply the rules and give the final result.
+5. If the answer depends on a detail the user did not give, give the answer for each case or ask for it.
+6. After each fact, add its source number, like [Source 1].
+7. Keep the answer short and clear."""
 
 
 def ask(question, history=()):
